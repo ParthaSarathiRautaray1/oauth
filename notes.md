@@ -1,3 +1,5 @@
+    PRISMA
+
 1 schema.prisma = describes what you want.
 
     You define User, fields, types and mappings.
@@ -154,3 +156,203 @@
     Prisma Client converts this operation into the appropriate database query and communicates with PostgreSQL.
 
     You don't have to write the INSERT SQL yourself.
+
+
+
+
+
+
+    ZOD
+
+1 zod => Typescript validation library
+
+Method	                                         Purpose
+
+z.string()	                                Requires a string
+z.object()	                                Defines an object structure
+.trim()	                                    Removes surrounding spaces
+.toLowerCase()	                            Converts to lowercase
+.min()	                                    Sets minimum length
+.max()	                                    Sets maximum length
+.pipe()	                                    Passes parsed output into another schema
+.refine()	                                Adds custom validation
+z.email()	                                Validates email format
+.safeParse()	                            Validates without throwing
+z.flattenError()	                        Organizes validation errors
+z.infer	                                    Extracts a TypeScript type
+
+e.g => 
+
+        const email = z
+        .string()
+        .trim()
+        .toLowerCase()
+        .pipe(
+            z.email('Enter a valid email address')
+            .max(254, 'Email is too long')
+        );
+
+        Suppose the frontend sends:
+        "  JOHN@GMAIL.COM  "
+
+
+        Step 1: z.string()
+
+        Checks whether the input is a string.
+
+        Result:
+        "  JOHN@GMAIL.COM  "
+
+
+        Step 2: .trim()
+
+        Removes spaces from both ends.
+
+        Result:
+        "JOHN@GMAIL.COM"
+
+
+        Step 3: .toLowerCase()
+
+        Converts uppercase letters into lowercase.
+
+        Result:
+        "john@gmail.com"
+
+
+        Step 4: .pipe()
+
+        Now .pipe() takes the final output from the previous three operations:
+        "john@gmail.com"
+
+
+        And passes it to:
+        z.email('Enter a valid email address')
+        .max(254, 'Email is too long')
+
+
+        These validations check:
+        1. Is it a valid email address?
+        2. Is its length at most 254 characters?
+
+
+2 . How validateBody work for register and login both =>
+
+        1. Frontend sends data
+            The frontend sends this request:
+            {
+            "email": "  JOHN@GMAIL.COM  ",
+            "name": " Rahul ",
+            "password": "password123"
+            }
+
+
+            Your Express route might look like this:
+            router.post(
+            '/register',
+            validateBody(registerSchema),
+            registerController
+            );
+
+
+        There are three important steps:
+        1. validateBody(registerSchema) validates the frontend data.
+        2. If validation succeeds, it passes control to registerController.
+        3. If validation fails, it sends an error response to the frontend.
+        2. What happens inside validateBody?
+        Let's go line by line.
+        Step 1: Receive the schema
+        export function validateBody(schema: z.ZodType): RequestHandler {
+
+
+        When you write:
+        validateBody(registerSchema)
+
+
+        The registerSchema is passed into the schema parameter.
+
+        So now schema contains all your validation rules:
+            - Email must be valid.
+            - Name must not be empty.
+            - Password must have at least 8 characters.
+            - Password must not exceed 72 bytes.
+            Step 2: Return middleware
+            return (req, res, next) => {
+
+
+            This function is Express middleware.
+
+            Express automatically provides three things:
+            Parameter	Meaning
+            req	Contains the frontend's request data
+            res	Used to send a response to the frontend
+            next	Tells Express to continue to the next middleware/controller
+            Step 3: Validate frontend data
+            const result = schema.safeParse(req.body ?? {});
+
+
+            This is the most important line.
+
+                Suppose the frontend sends:
+                {
+                "email": "  JOHN@GMAIL.COM  ",
+                "name": " Rahul ",
+                "password": "password123"
+                }
+
+
+            Express makes that data available through:
+            req.body
+
+
+            Then:
+            schema.safeParse(req.body ?? {})
+
+
+            passes the frontend data to your registerSchema.
+
+            Zod checks each field against your validation rules.
+
+            It also applies transformations such as trimming spaces and converting the email to lowercase.
+
+            The result will look conceptually like this:
+                {
+                success: true,
+                data: {
+                    email: "john@gmail.com",
+                    name: "Rahul",
+                    password: "password123"
+                }
+                }
+
+
+            safeParse() does not throw an exception for invalid data. It returns a result telling you whether validation succeeded or failed.
+
+            3. What happens if validation fails?
+
+            Imagine the frontend sends:
+                {
+                "email": "wrong-email",
+                "name": "",
+                "password": "123"
+                }
+
+
+            Zod checks the data and finds errors.
+
+            Now this condition runs:
+                if (!result.success) {
+
+
+            Because validation failed, result.success is false.
+
+            Then:
+                res.status(400).json({
+                error: {
+                    code: 'VALIDATION_ERROR',
+                    message: 'Invalid input',
+                    fields: z.flattenError(result.error).fieldErrors,
+                },
+                });
+
+
