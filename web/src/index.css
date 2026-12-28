@@ -93,3 +93,10 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .s4, .s5, .s0 { background: var(--bad-bg); color: var(--bad); }
 pre { margin: 0; padding: 10px 12px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
 .label { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+
+/* gate 04 */
+.card-title { font-size: 1.25rem; margin-bottom: 16px; }
+.switch { margin: 16px 0 0; text-align: center; }
+.dash-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.dash-head .card-title { margin-bottom: 2px; }
+.claims { border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); }

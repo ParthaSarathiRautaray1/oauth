@@ -358,4 +358,7 @@ e.g =>
 
 
 
+
 requireAuth middleware
+
+jwt resource => https://chatgpt.com/c/6b32072d-3794-83ee-b867-2f1488a90499
