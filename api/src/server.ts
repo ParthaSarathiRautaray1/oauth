@@ -7,7 +7,7 @@ import { usersRouter } from './routes/users';
 
 const app = express();
 app.use(express.json());
-// Not used by auth right now. Gate 05 reads the refresh token cookie with it.
+
 app.use(cookieParser());
 
 app.get('/api/health', async (_req, res) => {
@@ -15,7 +15,7 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
-app.use('/api', usersRouter); // after /api/auth, and after /api/health: everything in it needs a token
+app.use('/api', usersRouter); 
 
 app.use(notFound);
 app.use(errorHandler);

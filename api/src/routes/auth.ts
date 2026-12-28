@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import { rateLimit } from 'express-rate-limit';
 import { prisma, publicUserSelect } from '../db';
 import { HttpError } from '../errors';
 import { Prisma } from '../generated/prisma/client';
@@ -18,7 +19,17 @@ export const authRouter = Router();
 // Compared against when the email does not exist, so both cases take the same time
 const DUMMY_HASH = hashPassword(randomUUID());
 
-type PublicUser = { id: string; email: string; name: string; createdAt: Date };
+
+const limitLogin = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 20,
+  standardHeaders: 'draft-8', 
+  legacyHeaders: false,
+  handler: (_req, _res, next) =>
+    next(new HttpError(429, 'TOO_MANY_ATTEMPTS', 'Too many attempts. Try again in 15 minutes.')),
+});
+
+type PublicUser ={ id: string; email: string; name: string; createdAt: Date };
 
 // Both routes end here: the user, plus a signed pass for the next requests.
 // The token goes in the body. React keeps it in memory and sends it as "Authorization: Bearer".
@@ -28,7 +39,7 @@ async function sendLogin(res: Response, user: PublicUser) {
 }
 
 // POST /api/auth/register
-authRouter.post('/register', validateBody(registerSchema), async (req, res) => {
+authRouter.post('/register', limitLogin, validateBody(registerSchema), async (req, res) => {
   const { email, name, password } = req.body as RegisterInput;
   const passwordHash = await hashPassword(password);
 
@@ -51,7 +62,7 @@ authRouter.post('/register', validateBody(registerSchema), async (req, res) => {
 });
 
 // POST /api/auth/login
-authRouter.post('/login', validateBody(loginSchema), async (req, res) => {
+authRouter.post('/login', limitLogin, validateBody(loginSchema), async (req, res) => {
   const { email, password } = req.body as LoginInput;
 
   const found = await prisma.user.findUnique({
