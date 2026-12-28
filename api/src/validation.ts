@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { HttpError } from './errors';
 import { MAX_PASSWORD_BYTES, passwordBytes } from './password';
 
 
@@ -37,16 +38,10 @@ export type LoginInput = z.infer<typeof loginSchema>;
 
 
 export function validateBody(schema: z.ZodType): RequestHandler {
-  return (req, res, next) => {
+  return (req, _res, next) => {
     const result = schema.safeParse(req.body ?? {});
     if (!result.success) {
-      res.status(400).json({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Invalid input',
-          fields: z.flattenError(result.error).fieldErrors,
-        },
-      });
+      next(new HttpError(400, 'VALIDATION_ERROR', 'Invalid input', z.flattenError(result.error).fieldErrors));
       return;
     }
     req.body = result.data;

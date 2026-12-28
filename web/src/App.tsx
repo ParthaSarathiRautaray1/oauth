@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, type ApiError, type Exchange, type User } from './api'
 
 type Tab = 'register' | 'login'
@@ -11,11 +11,30 @@ export default function App() {
 
   const record = (e: Exchange) => setLog((l) => [e, ...l].slice(0, 20))
 
+
+  async function loadMe() {
+    const r = await api<{ user: User }>('GET', '/api/auth/me', undefined, record)
+    setUser(r.ok ? r.data.user : null)
+  }
+
+  async function logout() {
+    await api<{ ok: true }>('POST', '/api/auth/logout', undefined, record)
+    setUser(null)
+  }
+
+  
+  const checked = useRef(false)
+  useEffect(() => {
+    if (checked.current) return
+    checked.current = true
+    loadMe()
+  }, [])
+
   return (
     <div className="page">
       <header className="top">
         <h1>Auth lab</h1>
-        <p className="muted">M02 · email + password · steps 1–4</p>
+        <p className="muted">M02 · email + password · steps 1–8</p>
       </header>
 
       <main className="grid">
@@ -71,12 +90,14 @@ export default function App() {
               <p className="muted">Not logged in.</p>
             )}
             <p className="hint">
-              This only lives in React state: reload the page and it's gone. Steps 5–7 (JWT in an httpOnly
-              cookie + <code>GET /api/auth/me</code>) make the login survive a reload.
+              Reload the page: the app calls <code>GET /api/auth/me</code> on load, the browser sends the
+              httpOnly <code>token</code> cookie, and you stay logged in. The token expires after 1 hour.
             </p>
             <div className="row">
-              <button disabled title="Step 7">Call /me</button>
-              <button disabled title="Step 8">Log out</button>
+              <button onClick={loadMe}>Call /me</button>
+              <button onClick={logout} disabled={!user}>
+                Log out
+              </button>
             </div>
           </div>
         </section>
