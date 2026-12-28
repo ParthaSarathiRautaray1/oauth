@@ -1,0 +1,50 @@
+export type User = { id: string; email: string; name: string; createdAt: string }
+
+
+export type ApiError = {
+  code: string
+  message: string
+  fields?: Record<string, string[] | undefined>
+}
+
+export type Exchange = {
+  method: string
+  path: string
+  requestBody?: unknown
+  status: number
+  ms: number
+  responseBody: unknown
+}
+
+export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError }
+
+export async function api<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body: unknown,
+  onExchange: (e: Exchange) => void,
+): Promise<Result<T>> {
+  const started = performance.now()
+  let status = 0
+  let responseBody: unknown = null
+  try {
+    const res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'include', 
+    })
+    status = res.status
+    responseBody = await res.json().catch(() => null)
+  } catch {
+    responseBody = { error: { code: 'NETWORK', message: 'Cannot reach the API. Is it running on :4000?' } }
+  }
+
+  const shown =
+    body && typeof body === 'object' && 'password' in body ? { ...body, password: '••••••••' } : body
+  onExchange({ method, path, requestBody: shown, status, ms: Math.round(performance.now() - started), responseBody })
+
+  if (status >= 200 && status < 300) return { ok: true, data: responseBody as T }
+  const err = (responseBody as { error?: ApiError } | null)?.error
+  return { ok: false, error: err ?? { code: 'UNKNOWN', message: `Request failed (${status})` } }
+}
