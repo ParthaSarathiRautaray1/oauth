@@ -1,32 +1,20 @@
 import type { RequestHandler } from 'express';
-import { AUTH_COOKIE } from '../cookie';
-import { prisma, publicUserSelect } from '../db';
 import { HttpError } from '../errors';
-import { verifyToken } from '../jwt';
+import { verifyAccessToken } from '../jwt';
 
-const unauthorized = (message: string) => new HttpError(401, 'UNAUTHORIZED', message);
+const unauthorized = (code: string, message: string) => new HttpError(401, code, message);
 
-
+// 401: "I don't know who you are"
 export const requireAuth: RequestHandler = async (req, _res, next) => {
-
-  const token: unknown = req.cookies?.[AUTH_COOKIE];
-  if (typeof token !== 'string' || token === '') {
-    throw unauthorized('Not logged in');
+  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+  if (scheme !== 'Bearer' || !token) {
+    throw unauthorized('TOKEN_MISSING', 'Send "Authorization: Bearer <token>"');
   }
 
- 
-  let userId: string;
   try {
-    ({ userId } = await verifyToken(token));
+    req.user = await verifyAccessToken(token); // no database query here
   } catch {
-    throw unauthorized('Session is invalid or has expired');
+    throw unauthorized('TOKEN_INVALID', 'Token is invalid or has expired');
   }
-
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: publicUserSelect });
-  if (!user) {
-    throw unauthorized('Session is invalid or has expired');
-  }
-
-  req.user = user;
   next();
 };

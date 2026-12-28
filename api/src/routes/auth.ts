@@ -1,11 +1,9 @@
-import { Router } from 'express';
-import { prisma, publicUserSelect } from '../db';
-import { Prisma } from '../generated/prisma/client';
+import { Router, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { AUTH_COOKIE, authCookieOptions } from '../cookie';
-import { signToken } from '../jwt';
+import { prisma, publicUserSelect } from '../db';
 import { HttpError } from '../errors';
-import { requireAuth } from '../middleware/requireAuth';
+import { Prisma } from '../generated/prisma/client';
+import { signAccessToken } from '../jwt';
 import { hashPassword, MAX_PASSWORD_BYTES, passwordBytes, verifyPassword } from '../password';
 import {
   loginSchema,
@@ -17,73 +15,61 @@ import {
 
 export const authRouter = Router();
 
-
+// Compared against when the email does not exist, so both cases take the same time
 const DUMMY_HASH = hashPassword(randomUUID());
 
+type PublicUser = { id: string; email: string; name: string; createdAt: Date };
 
+// Both routes end here: the user, plus a signed pass for the next requests.
+// The token goes in the body. React keeps it in memory and sends it as "Authorization: Bearer".
+async function sendLogin(res: Response, user: PublicUser) {
+  const roles: string[] = []; // real roles arrive at gate 06
+  res.json({ user: { ...user, roles }, accessToken: await signAccessToken({ id: user.id, roles }) });
+}
 
 // POST /api/auth/register
 authRouter.post('/register', validateBody(registerSchema), async (req, res) => {
-
   const { email, name, password } = req.body as RegisterInput;
-
   const passwordHash = await hashPassword(password);
 
+  let user: PublicUser;
   try {
     // inserting into user table through prisma
-    const user = await prisma.user.create({
+    user = await prisma.user.create({
       data: { email, name, passwordHash },
       select: publicUserSelect,
     });
-    res.status(201).json({ user });
   } catch (err) {
-   
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       throw new HttpError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
     }
     throw err; // anything else → errorHandler → 500
   }
+
+  res.status(201);
+  await sendLogin(res, user); // signing up also logs you in
 });
 
 // POST /api/auth/login
 authRouter.post('/login', validateBody(loginSchema), async (req, res) => {
   const { email, password } = req.body as LoginInput;
 
-
   const found = await prisma.user.findUnique({
     where: { email },
     select: { ...publicUserSelect, passwordHash: true },
   });
 
- 
   const passwordOk = await verifyPassword(password, found?.passwordHash ?? (await DUMMY_HASH));
-
-
   const tooLong = passwordBytes(password) > MAX_PASSWORD_BYTES;
 
   if (!found || !passwordOk || tooLong) {
-
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }
 
-  // extract passwordhash from the found and sent to client
-  const { passwordHash: _hash, ...user } = found; 
-
-  
-  const token = await signToken(user.id);
-  res.cookie(AUTH_COOKIE, token, authCookieOptions);
-  res.json({ user });
+  // take passwordHash out before anything goes to the client
+  const { passwordHash: _hash, ...user } = found;
+  await sendLogin(res, user);
 });
 
-
-authRouter.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user });
-});
-
-authRouter.post('/logout', (_req, res) => {
- 
-  const { maxAge: _maxAge, ...options } = authCookieOptions;
-  res.clearCookie(AUTH_COOKIE, options);
-  res.json({ ok: true });
-});
-
+// No /logout here any more: with a Bearer token, logging out means the browser forgets it.
+// The server-side logout (cancelling a refresh token) arrives at gate 05.
