@@ -1,4 +1,13 @@
-export type User = { id: string; email: string; name: string; createdAt: string }
+export type User = { id: string; email: string; name: string; createdAt: string; roles: string[] }
+export type Login = { user: User; accessToken: string }
+
+// The access token lives in this variable only. Not in localStorage, not in a cookie.
+// A reload empties it, so F5 logs you out. Gate 05 fixes that with a refresh token.
+let accessToken: string | null = null
+export const getAccessToken = () => accessToken
+export const setAccessToken = (token: string | null) => {
+  accessToken = token
+}
 
 
 export type ApiError = {
@@ -28,11 +37,13 @@ export async function api<T>(
   let status = 0
   let responseBody: unknown = null
   try {
+    const headers = new Headers()
+    if (body !== undefined) headers.set('content-type', 'application/json')
+    if (accessToken) headers.set('authorization', `Bearer ${accessToken}`)
     const res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'include', 
     })
     status = res.status
     responseBody = await res.json().catch(() => null)

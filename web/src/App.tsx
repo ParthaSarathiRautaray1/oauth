@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, type ApiError, type Exchange, type User } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, getAccessToken, setAccessToken, type ApiError, type Exchange, type Login, type User } from './api'
 
 type Tab = 'register' | 'login'
 
@@ -12,29 +12,31 @@ export default function App() {
   const record = (e: Exchange) => setLog((l) => [e, ...l].slice(0, 20))
 
 
-  async function loadMe() {
-    const r = await api<{ user: User }>('GET', '/api/auth/me', undefined, record)
-    setUser(r.ok ? r.data.user : null)
+  // Register and login both answer { user, accessToken }
+  function onLogin(login: Login) {
+    setAccessToken(login.accessToken)
+    setUser(login.user)
+    setNotice(null)
   }
 
-  async function logout() {
-    await api<{ ok: true }>('POST', '/api/auth/logout', undefined, record)
+  // Asks the API with the token in the Authorization header. No token → 401.
+  async function loadMe() {
+    const r = await api<{ user: User }>('GET', '/api/me', undefined, record)
+    if (r.ok) setUser(r.data.user)
+    else if (r.error.code !== 'TOKEN_MISSING') setUser(null)
+  }
+
+  // Nothing to tell the server: a Bearer token is gone once the browser forgets it
+  function logout() {
+    setAccessToken(null)
     setUser(null)
   }
-
-  
-  const checked = useRef(false)
-  useEffect(() => {
-    if (checked.current) return
-    checked.current = true
-    loadMe()
-  }, [])
 
   return (
     <div className="page">
       <header className="top">
         <h1>Auth lab</h1>
-        <p className="muted">M02 · email + password · steps 1–8</p>
+        <p className="muted">Gate 03 · Bearer token in memory</p>
       </header>
 
       <main className="grid">
@@ -57,21 +59,12 @@ export default function App() {
           </div>
 
           {tab === 'register' ? (
-            <RegisterForm
-              record={record}
-              onDone={(u) => {
-                setNotice(`Account created for ${u.email}. Now log in.`)
-                setTab('login')
-              }}
-            />
+            <RegisterForm record={record} onDone={onLogin} />
           ) : (
             <LoginForm
               record={record}
               notice={notice}
-              onDone={(u) => {
-                setUser(u)
-                setNotice(null)
-              }}
+              onDone={onLogin}
             />
           )}
 
@@ -89,9 +82,11 @@ export default function App() {
             ) : (
               <p className="muted">Not logged in.</p>
             )}
+            {user && <TokenPanel />}
             <p className="hint">
-              Reload the page: the app calls <code>GET /api/auth/me</code> on load, the browser sends the
-              httpOnly <code>token</code> cookie, and you stay logged in. The token expires after 1 hour.
+              <code>Call /me</code> sends <code>Authorization: Bearer &lt;token&gt;</code>. The token lives in a
+              JavaScript variable only, so pressing F5 logs you out (gate 05 fixes that). It expires after 15
+              minutes: wait, then call /me again and get 401.
             </p>
             <div className="row">
               <button onClick={loadMe}>Call /me</button>
@@ -144,7 +139,30 @@ export default function App() {
   )
 }
 
-function RegisterForm({ record, onDone }: { record: (e: Exchange) => void; onDone: (u: User) => void }) {
+// Shows what is inside your own access token. Reading needs no secret; only signing does.
+function TokenPanel() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const token = getAccessToken()
+  if (!token) return null
+  const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+  const claims = JSON.parse(atob(part))
+  const left = Math.max(0, Math.round(claims.exp - now / 1000))
+  return (
+    <div>
+      <h2>Your access token</h2>
+      <p className="muted">
+        {left > 0 ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Expired'}
+      </p>
+      <pre>{JSON.stringify(claims, null, 2)}</pre>
+    </div>
+  )
+}
+
+function RegisterForm({ record, onDone }: { record: (e: Exchange) => void; onDone: (l: Login) => void }) {
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
@@ -153,9 +171,9 @@ function RegisterForm({ record, onDone }: { record: (e: Exchange) => void; onDon
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const r = await api<{ user: User }>('POST', '/api/auth/register', form, record)
+    const r = await api<Login>('POST', '/api/auth/register', form, record)
     setBusy(false)
-    if (r.ok) onDone(r.data.user)
+    if (r.ok) onDone(r.data)
     else setError(r.error)
   }
 
@@ -188,7 +206,7 @@ function LoginForm({
 }: {
   record: (e: Exchange) => void
   notice: string | null
-  onDone: (u: User) => void
+  onDone: (l: Login) => void
 }) {
   const [form, setForm] = useState({ email: '', password: '' })
   const [error, setError] = useState<ApiError | null>(null)
@@ -198,10 +216,10 @@ function LoginForm({
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const r = await api<{ user: User }>('POST', '/api/auth/login', form, record)
+    const r = await api<Login>('POST', '/api/auth/login', form, record)
     setBusy(false)
     if (r.ok) {
-      onDone(r.data.user)
+      onDone(r.data)
       setForm({ email: form.email, password: '' })
     } else setError(r.error)
   }
