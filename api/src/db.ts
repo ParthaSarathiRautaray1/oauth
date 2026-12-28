@@ -10,3 +10,11 @@ export const prisma = new PrismaClient({
     options: '-c timezone=UTC',
   }),
 });
+
+
+export const publicUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  createdAt: true,
+} as const;

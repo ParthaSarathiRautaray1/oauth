@@ -1,6 +1,6 @@
-    PRISMA
+1)    PRISMA
 
-1 schema.prisma = describes what you want.
+    1 schema.prisma = describes what you want.
 
     You define User, fields, types and mappings.
     "Generate the TypeScript code that my Node.js application will use to communicate with PostgreSQL."
@@ -157,12 +157,12 @@
 
     You don't have to write the INSERT SQL yourself.
 
+    npx prisma studio => to see real data in browser 
 
 
 
 
-
-    ZOD
+2)    ZOD
 
 1 zod => Typescript validation library
 
@@ -356,3 +356,6 @@ e.g =>
                 });
 
 
+
+
+requireAuth middleware

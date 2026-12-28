@@ -1,9 +1,12 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { prisma } from './db';
 import { authRouter } from './routes/auth';
 
 const app = express();
 app.use(express.json());
+// fills req.cookies so requireAuth can read the token
+app.use(cookieParser()); 
 
 app.use('/api/auth', authRouter);
 
